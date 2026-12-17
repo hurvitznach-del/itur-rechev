@@ -83,8 +83,8 @@ const SOURCES=[
  {id:'bb2355dc-9ec7-4f06-9c3f-3344672171da',name:'היסטוריית בעלויות',list:true,sort:'baalut_dt'},
  {id:'f6efe89a-fb3d-43a4-bb61-9bf12a9b9099',name:'רכב לא פעיל',flag:'bad'},
  {id:'851ecab1-0622-4dbe-a6c7-f950cf82abf9',name:'ירד מהכביש (ביטול סופי)',flag:'bad'},
- {id:'c8b9f9c8-4612-4068-934f-d4acd2e3c06e',name:'תו נכה (תג חניה לנכה)',tag:true},
- {id:'36bf1404-0be4-49d2-82dc-2f1ead4a8b93',name:'ריקולים שלא בוצעו',flag:'bad',list:true}
+ {id:'c8b9f9c8-4612-4068-934f-d4acd2e3c06e',name:'תו נכה (תג חניה לנכה)',tag:true,keys:['MISPAR RECHEV']},
+ {id:'36bf1404-0be4-49d2-82dc-2f1ead4a8b93',name:'ריקולים שלא בוצעו',flag:'bad',list:true,keys:['MISPAR_RECHEV']}
 ];
 const SPEC_ID='142afde2-6228-49f9-8a29-9b6c3a0cbe40';
 const L={mispar_rechev:'מספר רכב',tozeret_nm:'יצרן',tozeret_cd:'קוד יצרן',kinuy_mishari:'כינוי מסחרי',degem_nm:'דגם',degem_cd:'קוד דגם',sug_degem:'סוג דגם',ramat_gimur:'רמת גימור',shnat_yitzur:'שנת ייצור',tzeva_rechev:'צבע',tzeva_cd:'קוד צבע',sug_delek_nm:'סוג דלק',baalut:'בעלות',mivchan_acharon_dt:'טסט אחרון',tokef_dt:'תוקף רישיון',moed_aliya_lakvish:'עלייה לכביש',misgeret:'מספר שלדה',degem_manoa:'דגם מנוע',zmig_kidmi:'צמיג קדמי',zmig_ahori:'צמיג אחורי',kvutzat_zihum:'קבוצת זיהום',ramat_eivzur_betihuty:'רמת אבזור בטיחותי',horaat_rishum:'הוראת רישום',kilometer_test_aharon:'ק"מ בטסט האחרון',rishum_rishon_dt:'רישום ראשון',mkoriut_nm:'מקוריות',shinui_mivne_ind:'שינוי מבנה',gapam_ind:'הותקן גפ"ם',shnui_zeva_ind:'שינוי צבע',shinui_zmig_ind:'שינוי צמיגים',baalut_dt:'תאריך בעלות',bitul_dt:'תאריך ביטול',nefah_manoa:'נפח מנוע',koah_sus:'כוח סוס',mispar_dlatot:'דלתות',mispar_moshavim:'מושבים',hanaa_nm:'הנעה',automatic_ind:'גיר אוטומטי',merkav:'מרכב',mishkal_kolel:'משקל כולל',kamut_kariot_avir:'כריות אוויר',madad_yarok:'מדד ירוק',tozeret_eretz_nm:'ארץ ייצור',sug_tkina_nm:'תקינה',delek_nm:'דלק',mispar_kariot_avir:'כריות אוויר',kosher_grira_im_blamim:'כושר גרירה עם בלמים',kosher_grira_bli_blamim:'כושר גרירה בלי בלמים',sug_rechev_nm:'סוג רכב',taarich_hafakat_tag:'תאריך הנפקת תו',sug_tav:'סוג תו',shem_yevuan:'יבואן',tokef_dt_tag:'תוקף תו',taarich_hafakat_tag:'תאריך הפקת תג',sug_tag:'סוג תג'};
@@ -96,19 +96,24 @@ const label=k=>L[k]||L[k.toLowerCase().trim().replace(/\s+/g,'_')]||k;
 
 async function q(id,params){
  const u=API+'?resource_id='+id+'&'+new URLSearchParams(params);
- const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);
+ let r;try{r=await fetch(u)}catch(e){await new Promise(z=>setTimeout(z,900));r=await fetch(u)}
+ if(!r.ok)throw new Error('HTTP '+r.status);
  const j=await r.json();if(!j.success)throw new Error(j.error?.message||'שגיאה');
  return j.result.records;
 }
-const key0=e=>!!e;
-async function byPlate(id,plate){
+async function byPlate(id,plate,keys){
  let last;
- for(const key of['mispar_rechev','MISPAR_RECHEV','MISPAR RECHEV']){
-  try{return await q(id,{filters:JSON.stringify({[key]:+plate}),limit:50})}catch(e){if(e instanceof TypeError)throw e;last=e}
-  try{return await q(id,{filters:JSON.stringify({[key]:plate}),limit:50})}catch(e){}
+ const tries=[];
+ for(const key of keys||['mispar_rechev','MISPAR_RECHEV','MISPAR RECHEV'])tries.push({filters:JSON.stringify({[key]:+plate})});
+ tries.push({q:plate});
+ for(const t of tries){
+  try{
+   const recs=await q(id,{...t,limit:50});
+   if(t.q)return recs.filter(r=>Object.entries(r).some(([k,v])=>/rechev/i.test(k)&&String(v)===plate));
+   return recs;
+  }catch(e){last=e}
  }
- let recs;try{recs=await q(id,{q:plate,limit:50})}catch(e){throw last&&key0(last)?last:e}
- return recs.filter(r=>Object.entries(r).some(([k,v])=>/rechev/i.test(k)&&String(v)===plate));
+ throw last;
 }
 async function viaPkg(name,plate){
  const r=await fetch('https://data.gov.il/api/3/action/package_show?id='+encodeURIComponent(name));
@@ -146,7 +151,7 @@ function tile(lbl,val,unit,cls,sub){return `<div class="stat ${cls||''}"><small>
 async function run(plate){
  $('#go').disabled=true;
  out.innerHTML='<div class="card load">מחפש את '+esc(pretty(plate))+'…</div>';
- const res=await Promise.all(SOURCES.map(s=>(s.pkg?viaPkg(s.pkg,plate):byPlate(s.id,plate)).catch(e=>s.kw&&!(e instanceof TypeError)?viaSearch(s.kw,plate):Promise.reject(e)).then(r=>({s,r}),e=>({s,err:e}))));
+ const res=await Promise.all(SOURCES.map(s=>(s.pkg?viaPkg(s.pkg,plate):byPlate(s.id,plate,s.keys)).catch(e=>s.kw&&!(e instanceof TypeError)?viaSearch(s.kw,plate):Promise.reject(e)).then(r=>({s,r}),e=>({s,err:e}))));
  if(res.every(x=>x.err instanceof TypeError)){
   $('#go').disabled=false;
   out.innerHTML=`<div class="card alert"><h3>לא הצלחתי להתחבר ל-data.gov.il</h3><p>בדוק את החיבור לאינטרנט ונסה שוב.</p></div>`;return;
@@ -202,7 +207,7 @@ ${tile('תו נכה',tagVal,'',tagCls,tagSub)}
 ${m.misgeret?`<a target="_blank" rel="noopener" href="${g('VIN '+m.misgeret)}">מספר שלדה</a>`:''}
 </div></div>`;
  }
- html+='<p class="foot">מקור: מאגרי משרד התחבורה ב-data.gov.il. המאגרים הציבוריים לא כוללים פרטי בעלים מזהים. גרסה 5</p>';
+ html+='<p class="foot">מקור: מאגרי משרד התחבורה ב-data.gov.il. המאגרים הציבוריים לא כוללים פרטי בעלים מזהים. גרסה 6</p>';
  out.innerHTML=html;
 }
 $('#f').addEventListener('submit',e=>{e.preventDefault();const p=$('#plate').value.replace(/\D/g,'');if(p.length<5||p.length>8){$('#plate').focus();return}run(p)});
