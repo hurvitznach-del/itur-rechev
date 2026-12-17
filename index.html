@@ -66,7 +66,7 @@ const SOURCES=[
  {id:'f6efe89a-fb3d-43a4-bb61-9bf12a9b9099',name:'רכב לא פעיל',flag:'bad'},
  {id:'851ecab1-0622-4dbe-a6c7-f950cf82abf9',name:'ירד מהכביש (ביטול סופי)',flag:'bad'},
  {id:'36bf1404-0be4-49d2-82dc-2f1ead4a8b93',name:'ריקולים שלא בוצעו',flag:'bad',list:true},
- {id:'c8b9f9c8-4612-4068-934f-d4acd2e3c06e',name:'תו נכה'}
+ {id:'c8b9f9c8-4612-4068-934f-d4acd2e3c06e',name:'תו נכה',kw:'תג נכה'}
 ];
 const SPEC_ID='142afde2-6228-49f9-8a29-9b6c3a0cbe40';
 const L={mispar_rechev:'מספר רכב',tozeret_nm:'יצרן',tozeret_cd:'קוד יצרן',kinuy_mishari:'כינוי מסחרי',degem_nm:'דגם',degem_cd:'קוד דגם',sug_degem:'סוג דגם',ramat_gimur:'רמת גימור',shnat_yitzur:'שנת ייצור',tzeva_rechev:'צבע',tzeva_cd:'קוד צבע',sug_delek_nm:'סוג דלק',baalut:'בעלות',mivchan_acharon_dt:'טסט אחרון',tokef_dt:'תוקף רישיון',moed_aliya_lakvish:'עלייה לכביש',misgeret:'מספר שלדה',degem_manoa:'דגם מנוע',zmig_kidmi:'צמיג קדמי',zmig_ahori:'צמיג אחורי',kvutzat_zihum:'קבוצת זיהום',ramat_eivzur_betihuty:'רמת אבזור בטיחותי',horaat_rishum:'הוראת רישום',kilometer_test_aharon:'ק"מ בטסט האחרון',rishum_rishon_dt:'רישום ראשון',mkoriut_nm:'מקוריות',shinui_mivne_ind:'שינוי מבנה',gapam_ind:'הותקן גפ"ם',shnui_zeva_ind:'שינוי צבע',shinui_zmig_ind:'שינוי צמיגים',baalut_dt:'תאריך בעלות',bitul_dt:'תאריך ביטול',nefah_manoa:'נפח מנוע',koah_sus:'כוח סוס',mispar_dlatot:'דלתות',mispar_moshavim:'מושבים',hanaa_nm:'הנעה',automatic_ind:'גיר אוטומטי',merkav:'מרכב',mishkal_kolel:'משקל כולל',kamut_kariot_avir:'כריות אוויר',madad_yarok:'מדד ירוק',tozeret_eretz_nm:'ארץ ייצור',sug_tkina_nm:'תקינה',delek_nm:'דלק',mispar_kariot_avir:'כריות אוויר',kosher_grira_im_blamim:'כושר גרירה עם בלמים',kosher_grira_bli_blamim:'כושר גרירה בלי בלמים',sug_rechev_nm:'סוג רכב',taarich_hafakat_tag:'תאריך הנפקת תו',sug_tav:'סוג תו',shem_yevuan:'יבואן',tokef_dt_tag:'תוקף תו'};
@@ -89,6 +89,15 @@ async function byPlate(id,plate){
  const recs=await q(id,{q:plate,limit:50});
  return recs.filter(r=>Object.entries(r).some(([k,v])=>/rechev/i.test(k)&&String(v)===plate));
 }
+async function viaSearch(kw,plate){
+ const r=await fetch('https://data.gov.il/api/3/action/package_search?rows=10&q='+encodeURIComponent(kw));
+ const j=await r.json();
+ const ids=(j.result?.results||[]).flatMap(p=>p.resources||[]).filter(x=>x.datastore_active).map(x=>x.id);
+ let found=false;
+ for(const id of ids){try{const recs=await byPlate(id,plate);found=true;if(recs.length)return recs}catch(e){}}
+ if(found)return [];
+ throw new Error('לא נמצא מאגר');
+}
 const table=r=>'<table>'+Object.entries(r).filter(([k,v])=>!SKIP.includes(k)&&fmt(k,v)!=='').map(([k,v])=>`<tr><td>${esc(label(k))}</td><td>${esc(fmt(k,v))}</td></tr>`).join('')+'</table>';
 const pretty=p=>p.length===7?p.slice(0,2)+'-'+p.slice(2,5)+'-'+p.slice(5):p.length===8?p.slice(0,3)+'-'+p.slice(3,5)+'-'+p.slice(5):p;
 const g=s=>'https://www.google.com/search?q='+encodeURIComponent(s);
@@ -96,7 +105,7 @@ const g=s=>'https://www.google.com/search?q='+encodeURIComponent(s);
 async function run(plate){
  $('#go').disabled=true;
  out.innerHTML='<div class="card">מחפש את '+esc(pretty(plate))+' ב-'+SOURCES.length+' מאגרים…</div>';
- const res=await Promise.all(SOURCES.map(s=>byPlate(s.id,plate).then(r=>({s,r}),e=>({s,err:e}))));
+ const res=await Promise.all(SOURCES.map(s=>byPlate(s.id,plate).catch(e=>s.kw&&!(e instanceof TypeError)?viaSearch(s.kw,plate):Promise.reject(e)).then(r=>({s,r}),e=>({s,err:e}))));
  $('#go').disabled=false;
  if(res.every(x=>x.err instanceof TypeError)){
   out.innerHTML=`<div class="card alert"><h3>לא הצלחתי להתחבר ל-data.gov.il</h3><p>הדפדפן חסם את הבקשה או שאין אינטרנט. נסה לפתוח את הקובץ בכרום, או בדוק ישירות:</p><div class="links"><a href="https://www.gov.il/he/service/vehicle_details_by_license_number" target="_blank" rel="noopener">בדיקת רכב באתר משרד התחבורה</a></div></div>`;return;
