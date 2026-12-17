@@ -100,11 +100,14 @@ async function q(id,params){
  const j=await r.json();if(!j.success)throw new Error(j.error?.message||'שגיאה');
  return j.result.records;
 }
+const key0=e=>!!e;
 async function byPlate(id,plate){
+ let last;
  for(const key of['mispar_rechev','MISPAR_RECHEV','MISPAR RECHEV']){
-  try{return await q(id,{filters:JSON.stringify({[key]:+plate}),limit:50})}catch(e){if(e instanceof TypeError)throw e}
+  try{return await q(id,{filters:JSON.stringify({[key]:+plate}),limit:50})}catch(e){if(e instanceof TypeError)throw e;last=e}
+  try{return await q(id,{filters:JSON.stringify({[key]:plate}),limit:50})}catch(e){}
  }
- const recs=await q(id,{q:plate,limit:50});
+ let recs;try{recs=await q(id,{q:plate,limit:50})}catch(e){throw last&&key0(last)?last:e}
  return recs.filter(r=>Object.entries(r).some(([k,v])=>/rechev/i.test(k)&&String(v)===plate));
 }
 async function viaPkg(name,plate){
@@ -157,7 +160,7 @@ async function run(plate){
  const cc=pick(spec,/nefah/i)||pick(m,/nefah/i);
  const hp=pick(spec,/koah_sus|horse/i)||pick(m,/koah_sus/i);
  let tagVal,tagCls,tagSub='';
- if(tag?.err){tagVal='לא זמין';tagCls='mut'}
+ if(tag?.err){tagVal='לא זמין';tagCls='mut';tagSub=String(tag.err.message||tag.err).slice(0,120)}
  else if(tag?.r?.length){tagVal='יש';tagCls='yes';const t=tag.r[0];const d=pick(t,/taarich|_dt|date/i);const ty=pick(t,/sug/i);tagSub=[d&&'הונפק '+fmt('x_dt',d),ty&&'סוג '+ty].filter(Boolean).join(' · ')}
  else{tagVal='אין';tagCls='no'}
  let html='';
@@ -199,7 +202,7 @@ ${tile('תו נכה',tagVal,'',tagCls,tagSub)}
 ${m.misgeret?`<a target="_blank" rel="noopener" href="${g('VIN '+m.misgeret)}">מספר שלדה</a>`:''}
 </div></div>`;
  }
- html+='<p class="foot">מקור: מאגרי משרד התחבורה ב-data.gov.il. המאגרים הציבוריים לא כוללים פרטי בעלים מזהים.</p>';
+ html+='<p class="foot">מקור: מאגרי משרד התחבורה ב-data.gov.il. המאגרים הציבוריים לא כוללים פרטי בעלים מזהים. גרסה 5</p>';
  out.innerHTML=html;
 }
 $('#f').addEventListener('submit',e=>{e.preventDefault();const p=$('#plate').value.replace(/\D/g,'');if(p.length<5||p.length>8){$('#plate').focus();return}run(p)});
