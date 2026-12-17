@@ -83,7 +83,7 @@ const SOURCES=[
  {id:'bb2355dc-9ec7-4f06-9c3f-3344672171da',name:'היסטוריית בעלויות',list:true,sort:'baalut_dt'},
  {id:'f6efe89a-fb3d-43a4-bb61-9bf12a9b9099',name:'רכב לא פעיל',flag:'bad'},
  {id:'851ecab1-0622-4dbe-a6c7-f950cf82abf9',name:'ירד מהכביש (ביטול סופי)',flag:'bad'},
- {pkg:'rechev-tag-nachim',name:'תו נכה (תג חניה לנכה)'},
+ {id:'c8b9f9c8-4612-4068-934f-d4acd2e3c06e',name:'תו נכה (תג חניה לנכה)',tag:true},
  {id:'36bf1404-0be4-49d2-82dc-2f1ead4a8b93',name:'ריקולים שלא בוצעו',flag:'bad',list:true}
 ];
 const SPEC_ID='142afde2-6228-49f9-8a29-9b6c3a0cbe40';
@@ -101,7 +101,7 @@ async function q(id,params){
  return j.result.records;
 }
 async function byPlate(id,plate){
- for(const key of['mispar_rechev','MISPAR_RECHEV']){
+ for(const key of['mispar_rechev','MISPAR_RECHEV','MISPAR RECHEV']){
   try{return await q(id,{filters:JSON.stringify({[key]:+plate}),limit:50})}catch(e){if(e instanceof TypeError)throw e}
  }
  const recs=await q(id,{q:plate,limit:50});
@@ -151,8 +151,8 @@ async function run(plate){
  const main=res.find(x=>x.s.main&&x.r?.length);const m=main?.r[0];
  const spec=await getSpec(m);
  $('#go').disabled=false;
- const hist=res.find(x=>x.s.pkg===undefined&&x.s.id==='56063a99-8a3e-4ff4-912e-5966c0279bad');
- const tag=res.find(x=>x.s.pkg==='rechev-tag-nachim');
+ const hist=res.find(x=>x.s.id==='56063a99-8a3e-4ff4-912e-5966c0279bad');
+ const tag=res.find(x=>x.s.tag);
  const km=pick(hist?.r?.[0],/kilometer/i);
  const cc=pick(spec,/nefah/i)||pick(m,/nefah/i);
  const hp=pick(spec,/koah_sus|horse/i)||pick(m,/koah_sus/i);
