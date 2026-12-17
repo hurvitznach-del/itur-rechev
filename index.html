@@ -57,6 +57,10 @@ details.card[open] summary{border-bottom:1px solid var(--line)}
 details.card>table,details.card>ul{margin:8px 16px 14px;width:calc(100% - 32px)}
 .sect{margin:22px 0 10px;font-size:15px;color:var(--mut);font-weight:500}
 .load{text-align:center;color:var(--mut)}
+.pic{margin:0 0 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.pic img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--line)}
+.pic figcaption{padding:8px 12px;font-size:13px;color:var(--mut);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pic a{color:var(--acc)}
 </style>
 </head>
 <body>
@@ -148,6 +152,32 @@ async function getSpec(m){
 const pick=(r,re)=>{if(!r)return '';const k=Object.keys(r).find(k=>re.test(k));return k?r[k]:''};
 const num=v=>v===''||v==null?'':Number(v).toLocaleString('he-IL');
 function tile(lbl,val,unit,cls,sub){return `<div class="stat ${cls||''}"><small>${lbl}</small><b>${val?esc(val):'—'}${val&&unit?'<i>'+unit+'</i>':''}</b>${sub?'<em>'+esc(sub)+'</em>':''}</div>`}
+const MAKES=[['טויוטה','Toyota'],['יונדאי','Hyundai'],['קיה','Kia'],['מאזדה','Mazda'],['סקודה','Skoda'],['פולקסווגן','Volkswagen'],['שברולט','Chevrolet'],['סוזוקי','Suzuki'],['מיצובישי','Mitsubishi'],['ניסאן','Nissan'],['הונדה','Honda'],['רנו','Renault'],['פיג','Peugeot'],['סיטרואן','Citroen'],['פורשה','Porsche'],['פורד','Ford'],['סובארו','Subaru'],['במוו','BMW'],['מרצדס','Mercedes-Benz'],['אאודי','Audi'],['וולוו','Volvo'],['סיאט','SEAT'],['קופרה','Cupra'],['אופל','Opel'],['דאציה','Dacia'],['לקסוס','Lexus'],['גיפ','Jeep'],['טסלה','Tesla'],['ביויד','BYD'],['גילי','Geely'],['צרי','Chery'],['פיאט','Fiat'],['אלפא','Alfa Romeo'],['מיני','Mini'],['לנד רובר','Land Rover'],['גנסיס','Genesis'],['דייהטסו','Daihatsu'],['איסוזו','Isuzu'],['סאנגיונג','SsangYong'],['זיקר','Zeekr'],['ליפמוטור','Leapmotor'],['אינפיניטי','Infiniti'],['דודג','Dodge'],['קרייזלר','Chrysler'],['קאדילק','Cadillac'],['ג\'יי.איי.סי','GAC']];
+function makeEn(he){const n=String(he||'').replace(/[^\u0590-\u05FFA-Za-z ]/g,'');const f=MAKES.find(([h])=>n.includes(h.replace(/[^\u0590-\u05FF ]/g,'')));if(f)return f[1];const en=String(he||'').match(/[A-Za-z]{2,}/);return en?en[0]:''}
+async function loadPic(m){
+ const box=$('#carimg');if(!box)return;
+ const make=makeEn(m.tozeret_nm);
+ const model=String(m.kinuy_mishari||'').trim();
+ const gq=[make||m.tozeret_nm,model||m.degem_nm,m.shnat_yitzur,m.tzeva_rechev].filter(Boolean).join(' ');
+ const gl=`<a target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(gq)}">עוד תמונות בגוגל</a>`;
+ let img='',title='';
+ if(make&&model&&/[A-Za-z0-9]/.test(model)){
+  try{
+   const u='https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=5&gsrnamespace=0&prop=pageimages&piprop=thumbnail&pithumbsize=800&gsrsearch='+encodeURIComponent(make+' '+model+' car');
+   const j=await (await fetch(u)).json();
+   const pages=Object.values(j.query?.pages||{}).sort((a,b)=>a.index-b.index);
+   const want=(make+' '+model).toLowerCase().split(/\s+/);
+   const hit=pages.find(p=>p.thumbnail&&want.every(w=>p.title.toLowerCase().includes(w)))||pages.find(p=>p.thumbnail&&p.title.toLowerCase().includes(model.toLowerCase().split(/\s+/)[0]));
+   if(hit&&/^https:\/\//.test(hit.thumbnail.source)){img=hit.thumbnail.source;title=hit.title}
+  }catch(e){}
+ }
+ box.hidden=false;
+ if(img){
+  const el=document.createElement('img');el.src=img;el.alt=title;el.loading='lazy';el.onerror=()=>el.remove();
+  box.innerHTML='';box.appendChild(el);
+  const cap=document.createElement('figcaption');cap.innerHTML=`<span>תמונה להמחשה של הדגם (${esc(title)}, ויקיפדיה) — לא הרכב עצמו</span>${gl}`;box.appendChild(cap);
+ }else box.innerHTML=`<figcaption><span>לא נמצאה תמונה של הדגם</span>${gl}</figcaption>`;
+}
 async function run(plate){
  $('#go').disabled=true;
  out.innerHTML='<div class="card load">מחפש את '+esc(pretty(plate))+'…</div>';
@@ -171,6 +201,7 @@ async function run(plate){
  let html='';
  const title=m?[m.tozeret_nm,m.kinuy_mishari||m.degem_nm].filter(Boolean).join(' '):'';
  html+=`<section class="top"><div class="plate">${esc(pretty(plate))}</div><div><h2>${esc(title||'לא נמצא רכב פעיל')}</h2><p>${esc([m?.shnat_yitzur,m?.tzeva_rechev,m?.sug_delek_nm].filter(Boolean).join(' · '))}</p></div></section>`;
+ if(m)html+='<figure class="pic" id="carimg" hidden></figure>';
  html+=`<section class="stats">
 ${tile('נפח מנוע',num(cc),'סמ"ק')}
 ${tile('כוח סוס',num(hp),'כ"ס')}
@@ -207,8 +238,9 @@ ${tile('תו נכה',tagVal,'',tagCls,tagSub)}
 ${m.misgeret?`<a target="_blank" rel="noopener" href="${g('VIN '+m.misgeret)}">מספר שלדה</a>`:''}
 </div></div>`;
  }
- html+='<p class="foot">מקור: מאגרי משרד התחבורה ב-data.gov.il. המאגרים הציבוריים לא כוללים פרטי בעלים מזהים. גרסה 6</p>';
+ html+='<p class="foot">מקור: מאגרי משרד התחבורה ב-data.gov.il. המאגרים הציבוריים לא כוללים פרטי בעלים מזהים. גרסה 7</p>';
  out.innerHTML=html;
+ if(m)loadPic(m);
 }
 $('#f').addEventListener('submit',e=>{e.preventDefault();const p=$('#plate').value.replace(/\D/g,'');if(p.length<5||p.length>8){$('#plate').focus();return}run(p)});
 const qp=new URLSearchParams(location.search).get('plate');if(qp){$('#plate').value=qp;run(qp.replace(/\D/g,''))}
