@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>איתור מידע על רכב</title>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f8,#0f1417);--card:light-dark(#fff,#182026);--ink:light-dark(#10181d,#e8edf0);--mut:light-dark(#5b6870,#93a1aa);--line:light-dark(#e2e7ea,#26313a);--acc:#0a6cff;--plate:#ffd400;--ok:#14894a;--bad:#c4321f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Heebo,system-ui,sans-serif}
+header{background:#10181d;color:#fff;padding:22px 16px 26px}
+.wrap{max-width:820px;margin:0 auto}
+h1{margin:0 0 4px;font-size:28px;line-height:1.1}
+header p{margin:0 0 16px;color:#b8c4cb;font-size:15px}
+form{display:flex;gap:8px;flex-wrap:wrap}
+.plateIn{flex:1 1 220px;display:flex;align-items:stretch;border:3px solid #111;border-radius:8px;background:var(--plate);overflow:hidden}
+.plateIn span{background:#0038b8;color:#fff;font-size:12px;font-weight:700;padding:0 8px;display:flex;align-items:center}
+#plate{flex:1;border:0;background:transparent;font:800 30px Heebo,sans-serif;letter-spacing:2px;text-align:center;color:#111;padding:6px;direction:ltr}
+#plate:focus{outline:none}
+button{font:700 17px Heebo,sans-serif;border:0;border-radius:8px;padding:0 22px;min-height:52px;background:var(--acc);color:#fff;cursor:pointer}
+button:disabled{opacity:.6}
+main{padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.hero h2{margin:0;font-size:26px;line-height:1.15}
+.hero .sub{color:var(--mut);margin:4px 0 14px}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kv div{border-top:1px solid var(--line);padding-top:6px}
+.kv small{display:block;color:var(--mut);font-size:13px}
+.kv b{font-size:17px;overflow-wrap:anywhere}
+h3{margin:0 0 10px;font-size:19px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tag{font-size:13px;font-weight:500;padding:2px 10px;border-radius:99px;background:var(--line);color:var(--mut);white-space:nowrap}
+.tag.ok{background:#14894a22;color:var(--ok)}.tag.bad{background:#c4321f22;color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+td:first-child{color:var(--mut);width:45%}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.links a{display:inline-block;padding:10px 14px;border-radius:8px;border:1px solid var(--line);color:var(--ink);text-decoration:none;background:var(--bg)}
+.alert{border-color:var(--bad);color:var(--bad)}
+.foot{color:var(--mut);font-size:13px}
+.hist{margin:0;padding:0;list-style:none}.hist li{border-top:1px solid var(--line);padding:6px 0}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>איתור מידע על רכב</h1>
+<p>הקלד מספר רישוי — הנתונים נשלפים ממאגרי משרד התחבורה הפתוחים (data.gov.il)</p>
+<form id="f">
+<label class="plateIn"><span>IL</span><input id="plate" inputmode="numeric" autocomplete="off" placeholder="12-345-67" aria-label="מספר רכב"></label>
+<button id="go">חפש</button>
+</form>
+</div></header>
+<main><div class="wrap" id="out">
+<div class="card foot">מספר רכב של 7 או 8 ספרות (עם או בלי מקפים). כל מאגר נבדק בנפרד, ומה שלא נמצא יסומן.</div>
+</div></main>
+<script>
+{
+const API='https://data.gov.il/api/3/action/datastore_search';
+const SOURCES=[
+ {id:'053cea08-09bc-40ec-8f7a-156f0677aff3',name:'רכב פרטי ומסחרי (רישוי פעיל)',main:true},
+ {id:'bf9df4e2-d90d-4c0a-a400-19e15af8e95f',name:'דו-גלגלי',main:true},
+ {id:'cd3acc5c-03c3-4c89-9c54-d40f93c0d790',name:'רכב כבד (מעל 3.5 טון)',main:true},
+ {id:'03adc637-b6fe-402b-9937-7c3d3afc9140',name:'יבוא אישי',main:true},
+ {id:'56063a99-8a3e-4ff4-912e-5966c0279bad',name:'היסטוריית רכב (ק"מ, שינויים, מקוריות)'},
+ {id:'bb2355dc-9ec7-4f06-9c3f-3344672171da',name:'היסטוריית בעלויות',list:true,sort:'baalut_dt'},
+ {id:'f6efe89a-fb3d-43a4-bb61-9bf12a9b9099',name:'רכב לא פעיל',flag:'bad'},
+ {id:'851ecab1-0622-4dbe-a6c7-f950cf82abf9',name:'ירד מהכביש (ביטול סופי)',flag:'bad'},
+ {id:'36bf1404-0be4-49d2-82dc-2f1ead4a8b93',name:'ריקולים שלא בוצעו',flag:'bad',list:true},
+ {id:'c8b9f9c8-4612-4068-934f-d4acd2e3c06e',name:'תו נכה'}
+];
+const SPEC_ID='142afde2-6228-49f9-8a29-9b6c3a0cbe40';
+const L={mispar_rechev:'מספר רכב',tozeret_nm:'יצרן',tozeret_cd:'קוד יצרן',kinuy_mishari:'כינוי מסחרי',degem_nm:'דגם',degem_cd:'קוד דגם',sug_degem:'סוג דגם',ramat_gimur:'רמת גימור',shnat_yitzur:'שנת ייצור',tzeva_rechev:'צבע',tzeva_cd:'קוד צבע',sug_delek_nm:'סוג דלק',baalut:'בעלות',mivchan_acharon_dt:'טסט אחרון',tokef_dt:'תוקף רישיון',moed_aliya_lakvish:'עלייה לכביש',misgeret:'מספר שלדה',degem_manoa:'דגם מנוע',zmig_kidmi:'צמיג קדמי',zmig_ahori:'צמיג אחורי',kvutzat_zihum:'קבוצת זיהום',ramat_eivzur_betihuty:'רמת אבזור בטיחותי',horaat_rishum:'הוראת רישום',kilometer_test_aharon:'ק"מ בטסט האחרון',rishum_rishon_dt:'רישום ראשון',mkoriut_nm:'מקוריות',shinui_mivne_ind:'שינוי מבנה',gapam_ind:'הותקן גפ"ם',shnui_zeva_ind:'שינוי צבע',shinui_zmig_ind:'שינוי צמיגים',baalut_dt:'תאריך בעלות',bitul_dt:'תאריך ביטול',nefah_manoa:'נפח מנוע',koah_sus:'כוח סוס',mispar_dlatot:'דלתות',mispar_moshavim:'מושבים',hanaa_nm:'הנעה',automatic_ind:'גיר אוטומטי',merkav:'מרכב',mishkal_kolel:'משקל כולל',kamut_kariot_avir:'כריות אוויר',madad_yarok:'מדד ירוק',tozeret_eretz_nm:'ארץ ייצור',sug_tkina_nm:'תקינה',delek_nm:'דלק',mispar_kariot_avir:'כריות אוויר',kosher_grira_im_blamim:'כושר גרירה עם בלמים',kosher_grira_bli_blamim:'כושר גרירה בלי בלמים',sug_rechev_nm:'סוג רכב',taarich_hafakat_tag:'תאריך הנפקת תו',sug_tav:'סוג תו',shem_yevuan:'יבואן',tokef_dt_tag:'תוקף תו'};
+const SKIP=['_id','rank','_full_text'];
+const $=s=>document.querySelector(s),out=$('#out');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(k,v)=>{if(v===null||v===undefined||v==='')return '';let s=String(v);if(/^\d{4}-\d{2}-\d{2}T/.test(s))s=s.slice(0,10).split('-').reverse().join('/');else if(/_ind$/.test(k)&&/^[01]$/.test(s))s=s==='1'?'כן':'לא';else if(/_dt$/.test(k)&&/^\d{8}$/.test(s))s=s.slice(6)+'/'+s.slice(4,6)+'/'+s.slice(0,4);return s};
+const label=k=>L[k]||L[k.toLowerCase()]||k;
+
+async function q(id,params){
+ const u=API+'?resource_id='+id+'&'+new URLSearchParams(params);
+ const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);
+ const j=await r.json();if(!j.success)throw new Error(j.error?.message||'שגיאה');
+ return j.result.records;
+}
+async function byPlate(id,plate){
+ for(const key of['mispar_rechev','MISPAR_RECHEV']){
+  try{return await q(id,{filters:JSON.stringify({[key]:+plate}),limit:50})}catch(e){if(e instanceof TypeError)throw e}
+ }
+ const recs=await q(id,{q:plate,limit:50});
+ return recs.filter(r=>Object.entries(r).some(([k,v])=>/rechev/i.test(k)&&String(v)===plate));
+}
+const table=r=>'<table>'+Object.entries(r).filter(([k,v])=>!SKIP.includes(k)&&fmt(k,v)!=='').map(([k,v])=>`<tr><td>${esc(label(k))}</td><td>${esc(fmt(k,v))}</td></tr>`).join('')+'</table>';
+const pretty=p=>p.length===7?p.slice(0,2)+'-'+p.slice(2,5)+'-'+p.slice(5):p.length===8?p.slice(0,3)+'-'+p.slice(3,5)+'-'+p.slice(5):p;
+const g=s=>'https://www.google.com/search?q='+encodeURIComponent(s);
+
+async function run(plate){
+ $('#go').disabled=true;
+ out.innerHTML='<div class="card">מחפש את '+esc(pretty(plate))+' ב-'+SOURCES.length+' מאגרים…</div>';
+ const res=await Promise.all(SOURCES.map(s=>byPlate(s.id,plate).then(r=>({s,r}),e=>({s,err:e}))));
+ $('#go').disabled=false;
+ if(res.every(x=>x.err instanceof TypeError)){
+  out.innerHTML=`<div class="card alert"><h3>לא הצלחתי להתחבר ל-data.gov.il</h3><p>הדפדפן חסם את הבקשה או שאין אינטרנט. נסה לפתוח את הקובץ בכרום, או בדוק ישירות:</p><div class="links"><a href="https://www.gov.il/he/service/vehicle_details_by_license_number" target="_blank" rel="noopener">בדיקת רכב באתר משרד התחבורה</a></div></div>`;return;
+ }
+ const main=res.find(x=>x.s.main&&x.r?.length);const m=main?.r[0];
+ let html='';
+ if(m){
+  const title=[m.tozeret_nm,m.kinuy_mishari||m.degem_nm].filter(Boolean).join(' ');
+  const key=[['shnat_yitzur'],['tzeva_rechev'],['sug_delek_nm'],['baalut'],['mivchan_acharon_dt'],['tokef_dt'],['ramat_gimur'],['moed_aliya_lakvish']].map(([k])=>fmt(k,m[k])?`<div><small>${label(k)}</small><b>${esc(fmt(k,m[k]))}</b></div>`:'').join('');
+  const expired=m.tokef_dt&&new Date(m.tokef_dt)<new Date();
+  html+=`<div class="card hero"><h2>${esc(title||'רכב '+pretty(plate))}</h2><div class="sub">${esc(pretty(plate))} · ${esc(main.s.name)}${expired?' · <b style="color:var(--bad)">רישיון פג תוקף</b>':''}</div><div class="kv">${key}</div></div>`;
+ }else{
+  html+=`<div class="card alert"><h3>לא נמצא רכב פעיל במספר ${esc(pretty(plate))}</h3><p class="foot">ייתכן שהרכב ירד מהכביש, אינו פעיל, או שהמספר שגוי — ראה בהמשך.</p></div>`;
+ }
+ const flags=res.filter(x=>x.s.flag&&x.r?.length);
+ if(flags.length)html+=`<div class="card alert"><h3>שים לב</h3>${flags.map(x=>'<div>• '+esc(x.s.name)+(x.s.list?' ('+x.r.length+')':'')+'</div>').join('')}</div>`;
+ for(const {s,r,err} of res){
+  if(err){html+=`<div class="card"><h3>${esc(s.name)}<span class="tag">לא זמין</span></h3></div>`;continue}
+  if(!r.length){if(!s.main)html+=`<div class="card"><h3>${esc(s.name)}<span class="tag">אין רשומה</span></h3></div>`;continue}
+  const tg=s.flag==='bad'?'bad':'ok';
+  if(s.list){
+   const rows=s.sort?[...r].sort((a,b)=>String(a[s.sort]).localeCompare(String(b[s.sort]))):r;
+   html+=`<div class="card"><h3>${esc(s.name)}<span class="tag ${tg}">${r.length} רשומות</span></h3>`+(s.sort?`<ul class="hist">${rows.map(x=>`<li><b>${esc(fmt(s.sort,x[s.sort]))}</b> — ${esc(x.baalut||'')}</li>`).join('')}</ul>`:rows.map(table).join(''))+'</div>';
+  }else html+=`<div class="card"><h3>${esc(s.name)}<span class="tag ${tg}">נמצא</span></h3>${table(r[0])}</div>`;
+ }
+ if(m&&m.tozeret_cd&&m.degem_cd){
+  html+='<div class="card" id="spec"><h3>מפרט טכני לדגם<span class="tag">טוען…</span></h3></div>';
+ }
+ if(m){
+  const model=[m.tozeret_nm,m.kinuy_mishari||m.degem_nm,m.shnat_yitzur].filter(Boolean).join(' ');
+  html+=`<div class="card"><h3>חיפושים בגוגל</h3><div class="links">
+<a target="_blank" rel="noopener" href="${g(model+' מחירון')}">מחירון</a>
+<a target="_blank" rel="noopener" href="${g(model+' ביקורת')}">ביקורות</a>
+<a target="_blank" rel="noopener" href="${g(model+' תקלות נפוצות')}">תקלות נפוצות</a>
+<a target="_blank" rel="noopener" href="${g(model+' ריקול')}">ריקולים</a>
+<a target="_blank" rel="noopener" href="${g(model+' יד 2')}">מודעות</a>
+<a target="_blank" rel="noopener" href="${g('"'+pretty(plate)+'"')}">המספר עצמו</a>
+${m.misgeret?`<a target="_blank" rel="noopener" href="${g('VIN '+m.misgeret)}">מספר שלדה</a>`:''}
+</div></div>`;
+ }
+ html+='<p class="foot">מקור: מאגרי משרד התחבורה ב-data.gov.il. המאגרים הציבוריים לא כוללים פרטי בעלים מזהים.</p>';
+ out.innerHTML=html;
+ if(m&&m.tozeret_cd&&m.degem_cd){
+  const box=$('#spec');
+  try{
+   let r=await q(SPEC_ID,{filters:JSON.stringify({tozeret_cd:+m.tozeret_cd,degem_cd:+m.degem_cd,shnat_yitzur:+m.shnat_yitzur}),limit:1});
+   if(!r.length)r=await q(SPEC_ID,{filters:JSON.stringify({tozeret_cd:+m.tozeret_cd,degem_cd:+m.degem_cd}),limit:1});
+   box.innerHTML=r.length?'<h3>מפרט טכני לדגם<span class="tag ok">נמצא</span></h3>'+table(r[0]):'<h3>מפרט טכני לדגם<span class="tag">אין רשומה</span></h3>';
+  }catch(e){box.innerHTML='<h3>מפרט טכני לדגם<span class="tag">לא זמין</span></h3>'}
+ }
+}
+$('#f').addEventListener('submit',e=>{e.preventDefault();const p=$('#plate').value.replace(/\D/g,'');if(p.length<5||p.length>8){$('#plate').focus();return}run(p)});
+const qp=new URLSearchParams(location.search).get('plate');if(qp){$('#plate').value=qp;run(qp.replace(/\D/g,''))}
+}
+</script>
+</body>
+</html>
