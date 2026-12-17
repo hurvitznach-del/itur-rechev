@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>איתור מידע על רכב</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#10181d">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f6f8,#0f1417);--card:light-dark(#fff,#182026);--ink:light-dark(#10181d,#e8edf0);--mut:light-dark(#5b6870,#93a1aa);--line:light-dark(#e2e7ea,#26313a);--acc:#0a6cff;--plate:#ffd400;--ok:#14894a;--bad:#c4321f}
@@ -238,7 +242,7 @@ ${tile('תו נכה',tagVal,'',tagCls,tagSub)}
 ${m.misgeret?`<a target="_blank" rel="noopener" href="${g('VIN '+m.misgeret)}">מספר שלדה</a>`:''}
 </div></div>`;
  }
- html+='<p class="foot">מקור: מאגרי משרד התחבורה ב-data.gov.il. המאגרים הציבוריים לא כוללים פרטי בעלים מזהים. גרסה 7</p>';
+ html+='<p class="foot">מקור: מאגרי משרד התחבורה ב-data.gov.il. המאגרים הציבוריים לא כוללים פרטי בעלים מזהים. גרסה 8</p>';
  out.innerHTML=html;
  if(m)loadPic(m);
 }
