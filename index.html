@@ -39,6 +39,24 @@ td:first-child{color:var(--mut);width:45%}
 .alert{border-color:var(--bad);color:var(--bad)}
 .foot{color:var(--mut);font-size:13px}
 .hist{margin:0;padding:0;list-style:none}.hist li{border-top:1px solid var(--line);padding:6px 0}
+.top{display:flex;gap:14px;align-items:center;margin:4px 0 14px}
+.top .plate{flex:none;background:var(--plate);color:#111;border:3px solid #111;border-radius:8px;font:800 22px Heebo,sans-serif;padding:6px 12px;direction:ltr;letter-spacing:1px}
+.top h2{margin:0;font-size:24px;line-height:1.15}.top p{margin:2px 0 0;color:var(--mut)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+@media(min-width:700px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;border-top:5px solid var(--acc)}
+.stat small{display:block;color:var(--mut);font-size:14px}
+.stat b{display:block;font-size:30px;font-weight:800;line-height:1.15;margin-top:4px}
+.stat i{font-style:normal;font-size:14px;font-weight:500;color:var(--mut);margin-inline-start:4px}
+.stat em{display:block;font-style:normal;font-size:13px;color:var(--mut);margin-top:4px}
+.stat.yes{border-top-color:#0038b8}.stat.yes b{color:#0a6cff}
+.stat.no{border-top-color:var(--line)}.stat.mut b{font-size:20px;color:var(--mut)}
+details.card{padding:0}details.card summary{padding:14px 16px;font-weight:700;font-size:17px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:center;list-style:none}
+details.card summary::-webkit-details-marker{display:none}
+details.card[open] summary{border-bottom:1px solid var(--line)}
+details.card>table,details.card>ul{margin:8px 16px 14px;width:calc(100% - 32px)}
+.sect{margin:22px 0 10px;font-size:15px;color:var(--mut);font-weight:500}
+.load{text-align:center;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -73,7 +91,7 @@ const L={mispar_rechev:'מספר רכב',tozeret_nm:'יצרן',tozeret_cd:'קו�
 const SKIP=['_id','rank','_full_text'];
 const $=s=>document.querySelector(s),out=$('#out');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=(k,v)=>{if(v===null||v===undefined||v==='')return '';let s=String(v);if(/^\d{4}-\d{2}-\d{2}T/.test(s))s=s.slice(0,10).split('-').reverse().join('/');else if(/_ind$/.test(k)&&/^[01]$/.test(s))s=s==='1'?'כן':'לא';else if(/_dt$/.test(k)&&/^\d{8}$/.test(s))s=s.slice(6)+'/'+s.slice(4,6)+'/'+s.slice(0,4);return s};
+const fmt=(k,v)=>{if(v===null||v===undefined||v==='')return '';let s=String(v);if(/^\d{4}-\d{2}-\d{2}(T|$)/.test(s))s=s.slice(0,10).split('-').reverse().join('/');else if(/_ind$/.test(k)&&/^[01]$/.test(s))s=s==='1'?'כן':'לא';else if(/_dt$/.test(k)&&/^\d{8}$/.test(s))s=s.slice(6)+'/'+s.slice(4,6)+'/'+s.slice(0,4);return s};
 const label=k=>L[k]||L[k.toLowerCase().trim().replace(/\s+/g,'_')]||k;
 
 async function q(id,params){
@@ -111,45 +129,71 @@ const table=r=>'<table>'+Object.entries(r).filter(([k,v])=>!SKIP.includes(k)&&fm
 const pretty=p=>p.length===7?p.slice(0,2)+'-'+p.slice(2,5)+'-'+p.slice(5):p.length===8?p.slice(0,3)+'-'+p.slice(3,5)+'-'+p.slice(5):p;
 const g=s=>'https://www.google.com/search?q='+encodeURIComponent(s);
 
+async function getSpec(m){
+ if(!m||!m.tozeret_cd||!m.degem_cd)return null;
+ try{
+  let r=await q(SPEC_ID,{filters:JSON.stringify({tozeret_cd:+m.tozeret_cd,degem_cd:+m.degem_cd,shnat_yitzur:+m.shnat_yitzur}),limit:1});
+  if(!r.length)r=await q(SPEC_ID,{filters:JSON.stringify({tozeret_cd:+m.tozeret_cd,degem_cd:+m.degem_cd}),limit:1});
+  return r[0]||null;
+ }catch(e){return undefined}
+}
+const pick=(r,re)=>{if(!r)return '';const k=Object.keys(r).find(k=>re.test(k));return k?r[k]:''};
+const num=v=>v===''||v==null?'':Number(v).toLocaleString('he-IL');
+function tile(lbl,val,unit,cls,sub){return `<div class="stat ${cls||''}"><small>${lbl}</small><b>${val?esc(val):'—'}${val&&unit?'<i>'+unit+'</i>':''}</b>${sub?'<em>'+esc(sub)+'</em>':''}</div>`}
 async function run(plate){
  $('#go').disabled=true;
- out.innerHTML='<div class="card">מחפש את '+esc(pretty(plate))+' ב-'+SOURCES.length+' מאגרים…</div>';
+ out.innerHTML='<div class="card load">מחפש את '+esc(pretty(plate))+'…</div>';
  const res=await Promise.all(SOURCES.map(s=>(s.pkg?viaPkg(s.pkg,plate):byPlate(s.id,plate)).catch(e=>s.kw&&!(e instanceof TypeError)?viaSearch(s.kw,plate):Promise.reject(e)).then(r=>({s,r}),e=>({s,err:e}))));
- $('#go').disabled=false;
  if(res.every(x=>x.err instanceof TypeError)){
-  out.innerHTML=`<div class="card alert"><h3>לא הצלחתי להתחבר ל-data.gov.il</h3><p>הדפדפן חסם את הבקשה או שאין אינטרנט. נסה לפתוח את הקובץ בכרום, או בדוק ישירות:</p><div class="links"><a href="https://www.gov.il/he/service/vehicle_details_by_license_number" target="_blank" rel="noopener">בדיקת רכב באתר משרד התחבורה</a></div></div>`;return;
+  $('#go').disabled=false;
+  out.innerHTML=`<div class="card alert"><h3>לא הצלחתי להתחבר ל-data.gov.il</h3><p>בדוק את החיבור לאינטרנט ונסה שוב.</p></div>`;return;
  }
  const main=res.find(x=>x.s.main&&x.r?.length);const m=main?.r[0];
+ const spec=await getSpec(m);
+ $('#go').disabled=false;
+ const hist=res.find(x=>x.s.pkg===undefined&&x.s.id==='56063a99-8a3e-4ff4-912e-5966c0279bad');
+ const tag=res.find(x=>x.s.pkg==='rechev-tag-nachim');
+ const km=pick(hist?.r?.[0],/kilometer/i);
+ const cc=pick(spec,/nefah/i)||pick(m,/nefah/i);
+ const hp=pick(spec,/koah_sus|horse/i)||pick(m,/koah_sus/i);
+ let tagVal,tagCls,tagSub='';
+ if(tag?.err){tagVal='לא זמין';tagCls='mut'}
+ else if(tag?.r?.length){tagVal='יש';tagCls='yes';const t=tag.r[0];const d=pick(t,/taarich|_dt|date/i);const ty=pick(t,/sug/i);tagSub=[d&&'הונפק '+fmt('x_dt',d),ty&&'סוג '+ty].filter(Boolean).join(' · ')}
+ else{tagVal='אין';tagCls='no'}
  let html='';
- if(m){
-  const title=[m.tozeret_nm,m.kinuy_mishari||m.degem_nm].filter(Boolean).join(' ');
-  const key=[['shnat_yitzur'],['tzeva_rechev'],['sug_delek_nm'],['baalut'],['mivchan_acharon_dt'],['tokef_dt'],['ramat_gimur'],['moed_aliya_lakvish']].map(([k])=>fmt(k,m[k])?`<div><small>${label(k)}</small><b>${esc(fmt(k,m[k]))}</b></div>`:'').join('');
-  const expired=m.tokef_dt&&new Date(m.tokef_dt)<new Date();
-  html+=`<div class="card hero"><h2>${esc(title||'רכב '+pretty(plate))}</h2><div class="sub">${esc(pretty(plate))} · ${esc(main.s.name)}${expired?' · <b style="color:var(--bad)">רישיון פג תוקף</b>':''}</div><div class="kv">${key}</div></div>`;
- }else{
-  html+=`<div class="card alert"><h3>לא נמצא רכב פעיל במספר ${esc(pretty(plate))}</h3><p class="foot">ייתכן שהרכב ירד מהכביש, אינו פעיל, או שהמספר שגוי — ראה בהמשך.</p></div>`;
- }
+ const title=m?[m.tozeret_nm,m.kinuy_mishari||m.degem_nm].filter(Boolean).join(' '):'';
+ html+=`<section class="top"><div class="plate">${esc(pretty(plate))}</div><div><h2>${esc(title||'לא נמצא רכב פעיל')}</h2><p>${esc([m?.shnat_yitzur,m?.tzeva_rechev,m?.sug_delek_nm].filter(Boolean).join(' · '))}</p></div></section>`;
+ html+=`<section class="stats">
+${tile('נפח מנוע',num(cc),'סמ"ק')}
+${tile('כוח סוס',num(hp),'כ"ס')}
+${tile('ק"מ בטסט האחרון',num(km),'ק"מ','',hist?.r?.[0]?.mivchan_acharon_dt?'':(m?.mivchan_acharon_dt?'טסט: '+fmt('x_dt',m.mivchan_acharon_dt):''))}
+${tile('תו נכה',tagVal,'',tagCls,tagSub)}
+</section>`;
  const flags=res.filter(x=>x.s.flag&&x.r?.length);
+ if(m&&m.tokef_dt&&new Date(m.tokef_dt)<new Date())flags.unshift({s:{name:'רישיון הרכב פג תוקף'},r:[1]});
  if(flags.length)html+=`<div class="card alert"><h3>שים לב</h3>${flags.map(x=>'<div>• '+esc(x.s.name)+(x.s.list?' ('+x.r.length+')':'')+'</div>').join('')}</div>`;
+ if(m){
+  const key=['baalut','mivchan_acharon_dt','tokef_dt','ramat_gimur','moed_aliya_lakvish','misgeret'].map(k=>fmt(k,m[k])?`<div><small>${label(k)}</small><b>${esc(fmt(k,m[k]))}</b></div>`:'').join('');
+  html+=`<div class="card"><h3>עוד פרטים עיקריים</h3><div class="kv">${key}</div></div>`;
+ }
+ html+='<h4 class="sect">כל הנתונים מהמאגרים</h4>';
+ const det=(name,tg,tgc,body,open)=>`<details class="card"${open?' open':''}><summary>${esc(name)}<span class="tag ${tgc||''}">${tg}</span></summary>${body||''}</details>`;
  for(const {s,r,err} of res){
-  if(err){html+=`<div class="card"><h3>${esc(s.name)}<span class="tag">לא זמין</span></h3></div>`;continue}
-  if(!r.length){if(!s.main)html+=`<div class="card"><h3>${esc(s.name)}<span class="tag">אין רשומה</span></h3></div>`;continue}
+  if(err){html+=det(s.name,'לא זמין');continue}
+  if(!r.length){if(!s.main)html+=det(s.name,'אין רשומה');continue}
   const tg=s.flag==='bad'?'bad':'ok';
   if(s.list){
    const rows=s.sort?[...r].sort((a,b)=>String(a[s.sort]).localeCompare(String(b[s.sort]))):r;
-   html+=`<div class="card"><h3>${esc(s.name)}<span class="tag ${tg}">${r.length} רשומות</span></h3>`+(s.sort?`<ul class="hist">${rows.map(x=>`<li><b>${esc(fmt(s.sort,x[s.sort]))}</b> — ${esc(x.baalut||'')}</li>`).join('')}</ul>`:rows.map(table).join(''))+'</div>';
-  }else html+=`<div class="card"><h3>${esc(s.name)}<span class="tag ${tg}">נמצא</span></h3>${table(r[0])}</div>`;
+   html+=det(s.name,r.length+' רשומות',tg,s.sort?`<ul class="hist">${rows.map(x=>`<li><b>${esc(fmt(s.sort,x[s.sort]))}</b> — ${esc(x.baalut||'')}</li>`).join('')}</ul>`:rows.map(table).join(''));
+  }else html+=det(s.name,'נמצא',tg,table(r[0]));
  }
- if(m&&m.tozeret_cd&&m.degem_cd){
-  html+='<div class="card" id="spec"><h3>מפרט טכני לדגם<span class="tag">טוען…</span></h3></div>';
- }
+ if(m)html+=det('מפרט טכני לדגם',spec?'נמצא':spec===null?'אין רשומה':'לא זמין',spec?'ok':'',spec?table(spec):'');
  if(m){
   const model=[m.tozeret_nm,m.kinuy_mishari||m.degem_nm,m.shnat_yitzur].filter(Boolean).join(' ');
   html+=`<div class="card"><h3>חיפושים בגוגל</h3><div class="links">
 <a target="_blank" rel="noopener" href="${g(model+' מחירון')}">מחירון</a>
 <a target="_blank" rel="noopener" href="${g(model+' ביקורת')}">ביקורות</a>
 <a target="_blank" rel="noopener" href="${g(model+' תקלות נפוצות')}">תקלות נפוצות</a>
-<a target="_blank" rel="noopener" href="${g(model+' ריקול')}">ריקולים</a>
 <a target="_blank" rel="noopener" href="${g(model+' יד 2')}">מודעות</a>
 <a target="_blank" rel="noopener" href="${g('"'+pretty(plate)+'"')}">המספר עצמו</a>
 ${m.misgeret?`<a target="_blank" rel="noopener" href="${g('VIN '+m.misgeret)}">מספר שלדה</a>`:''}
@@ -157,14 +201,6 @@ ${m.misgeret?`<a target="_blank" rel="noopener" href="${g('VIN '+m.misgeret)}">�
  }
  html+='<p class="foot">מקור: מאגרי משרד התחבורה ב-data.gov.il. המאגרים הציבוריים לא כוללים פרטי בעלים מזהים.</p>';
  out.innerHTML=html;
- if(m&&m.tozeret_cd&&m.degem_cd){
-  const box=$('#spec');
-  try{
-   let r=await q(SPEC_ID,{filters:JSON.stringify({tozeret_cd:+m.tozeret_cd,degem_cd:+m.degem_cd,shnat_yitzur:+m.shnat_yitzur}),limit:1});
-   if(!r.length)r=await q(SPEC_ID,{filters:JSON.stringify({tozeret_cd:+m.tozeret_cd,degem_cd:+m.degem_cd}),limit:1});
-   box.innerHTML=r.length?'<h3>מפרט טכני לדגם<span class="tag ok">נמצא</span></h3>'+table(r[0]):'<h3>מפרט טכני לדגם<span class="tag">אין רשומה</span></h3>';
-  }catch(e){box.innerHTML='<h3>מפרט טכני לדגם<span class="tag">לא זמין</span></h3>'}
- }
 }
 $('#f').addEventListener('submit',e=>{e.preventDefault();const p=$('#plate').value.replace(/\D/g,'');if(p.length<5||p.length>8){$('#plate').focus();return}run(p)});
 const qp=new URLSearchParams(location.search).get('plate');if(qp){$('#plate').value=qp;run(qp.replace(/\D/g,''))}
